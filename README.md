@@ -69,8 +69,8 @@
 ## 로컬 실행
 
 ### 사전 준비
-- Java 17+
-- Node.js 22.12+ (프론트엔드 테스트 도구 Vitest 요구 버전)
+- Java 21 (todo-api Gradle 툴체인 버전)
+- Node.js 22.13+ (프론트엔드 테스트 도구 Vitest · jsdom 요구 버전)
 - Docker
 
 ### 1. DB 실행
