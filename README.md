@@ -70,7 +70,7 @@
 
 ### 사전 준비
 - Java 17+
-- Node.js 18+
+- Node.js 22.12+ (프론트엔드 테스트 도구 Vitest 요구 버전)
 - Docker
 
 ### 1. DB 실행
@@ -92,6 +92,12 @@ npm run dev
 ```
 
 접속: `http://localhost:5173`
+
+프론트엔드 테스트 (Vitest + Testing Library, 타임존은 `Asia/Seoul`로 고정):
+```bash
+npm test             # 1회 실행
+npm run test:watch   # 변경 감지 모드
+```
 
 ### 환경 변수 (todo-api)
 | 변수 | 설명 |
