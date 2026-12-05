@@ -29,3 +29,11 @@ terraform/.terraform.lock.hcl
 # AWS CLI 설치 파일
 aws/
 awscliv2.zip
+
+# Claude 교차 리뷰 설정 · 결과
+.claude/cross-review/
+.claude/cross-reviews/
+
+# .claude/의 개인 문서 (CLAUDE.md만 추적)
+.claude/*.md
+!.claude/CLAUDE.md
