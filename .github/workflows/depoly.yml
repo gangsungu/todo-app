@@ -3,6 +3,8 @@ name: Deploy to EC2
 on:
   push:
     branches: ["main"]
+  # EC2 배포는 Actions 탭에서 수동 실행할 때만 한다 (운영 서버를 내려 둔 동안 push마다 실패하지 않게)
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,6 +34,7 @@ jobs:
           docker push ${{ env.REGISTRY }}/${{ env.OWNER }}/todo-web:latest
 
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: build_and_push
     steps:
