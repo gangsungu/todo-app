@@ -32,7 +32,7 @@
 ### Infra
 - Docker, Docker Compose
 - AWS EC2
-- GitHub Actions (CI/CD) — `main` 브랜치 push 시 GHCR 이미지 빌드 후 EC2 자동 배포
+- GitHub Actions (CI/CD) — `main` 브랜치 push 시 GHCR 이미지 빌드, EC2 배포는 Actions에서 수동 실행
 
 ---
 
