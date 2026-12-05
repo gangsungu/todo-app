@@ -1,0 +1,6 @@
+# 호스트의 빌드 결과물과 Gradle 캐시 (이미지 안에서 ./gradlew clean build로 다시 만든다)
+build
+.gradle
+
+# 로컬 환경 변수 파일 (비밀 값이 빌드 레이어에 남지 않게 한다)
+.env*
