@@ -116,25 +116,25 @@ export function TaskList({
           style={{ paddingLeft: `${12 + level * 20}px` }}
           onClick={() => onSelectTask(task.id === selectedTaskId ? null : task.id)}
         >
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleExpanded(task.id);
-            }}
-            aria-label={hasChildren ? `Subtasks of ${task.name}` : undefined}
-            aria-expanded={hasChildren ? isExpanded : undefined}
-            className="p-0 hover:bg-gray-200 rounded flex-shrink-0"
-          >
-            {hasChildren ? (
-              isExpanded ? (
+          {hasChildren ? (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleExpanded(task.id);
+              }}
+              aria-label={`Subtasks of ${task.name}`}
+              aria-expanded={isExpanded}
+              className="p-0 hover:bg-gray-200 rounded flex-shrink-0"
+            >
+              {isExpanded ? (
                 <ChevronDown className="w-4 h-4 text-gray-400" />
               ) : (
                 <ChevronRight className="w-4 h-4 text-gray-400" />
-              )
-            ) : (
-              <div className="w-4 h-4" />
-            )}
-          </button>
+              )}
+            </button>
+          ) : (
+            <span className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+          )}
 
           <div className="flex-1 min-w-0 flex items-center gap-2">
             <span className={`text-sm truncate ${getStatusColor(task.status)}`}>

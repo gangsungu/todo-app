@@ -31,7 +31,7 @@ function headerAddButton() {
   return screen.getByRole('button', { name: 'Add task' });
 }
 
-// 행 버튼은 태스크 이름이 들어간 aria-label로 찾는다. 펼치기 버튼은 자식이 있을 때만 이름이 있다.
+// 행 버튼은 태스크 이름이 들어간 aria-label로 찾는다. 펼치기 버튼은 자식이 있을 때만 있다.
 function rowOf(taskName: string) {
   const row = screen.getByText(taskName).closest<HTMLElement>('.group')!;
   const button = (name: string) => within(row).getByRole('button', { name });
@@ -68,6 +68,15 @@ describe('TaskList', () => {
       expect(rowOf('부모').toggle).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByText('자식')).toBeInTheDocument();
       expect(screen.getByText('100%')).toBeInTheDocument();
+    });
+
+    it('하위 작업이 없는 태스크에는 펼치기 버튼이 없다', () => {
+      renderTaskList({ tasks: [makeTask({ id: 'a', name: '작업 A' })] });
+
+      const row = rowOf('작업 A');
+      expect(within(row.row).getAllByRole('button')).toHaveLength(2);
+      expect(row.addSubtask).toBeInTheDocument();
+      expect(row.remove).toBeInTheDocument();
     });
   });
 
