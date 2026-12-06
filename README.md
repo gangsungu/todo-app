@@ -99,6 +99,8 @@ npm test             # 1회 실행
 npm run test:watch   # 변경 감지 모드
 ```
 
+E2E 시나리오 테스트(Playwright)는 MySQL · 백엔드를 띄운 상태에서 실행합니다. 사전 준비와 실행 방법은 [`e2e/README.md`](e2e/README.md)를 참고하세요.
+
 ### 환경 변수 (todo-api)
 | 변수 | 설명 |
 |------|------|
