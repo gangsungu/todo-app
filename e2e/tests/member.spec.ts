@@ -97,6 +97,9 @@ test.describe('로그인 사용자', () => {
           throw e;
         },
       );
+    // 기다리는 동안 목록이 사라졌을 수도 있으니, 행을 세기 직전에 목록이 그대로인지 다시 확인한다.
+    await expect(page.getByRole('heading', { name: 'Tasks' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
     const visibleRows = await page.getByRole('button', { name: /^Delete / }).count();
 
     // TaskList는 할일이 0개이고 추가 폼이 닫혀 있을 때만 안내를 그리고, 행은 루트 할일만 그린다.
