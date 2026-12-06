@@ -28,15 +28,19 @@ function renderTaskList(props: Partial<ComponentProps<typeof TaskList>> = {}) {
 }
 
 function headerAddButton() {
-  const header = screen.getByRole('heading', { name: 'Tasks' }).parentElement!;
-  return within(header).getByRole('button');
+  return screen.getByRole('button', { name: 'Add task' });
 }
 
-// 행 버튼은 아이콘만 있어 접근 가능한 이름이 없으므로 순서로 찾는다: [펼치기, 하위 작업 추가, 삭제]
+// 행 버튼은 태스크 이름이 들어간 aria-label로 찾는다. 펼치기 버튼은 자식이 있을 때만 이름이 있다.
 function rowOf(taskName: string) {
   const row = screen.getByText(taskName).closest<HTMLElement>('.group')!;
-  const [toggle, addSubtask, remove] = within(row).getAllByRole('button');
-  return { row, toggle, addSubtask, remove };
+  const button = (name: string) => within(row).getByRole('button', { name });
+  return {
+    row,
+    get toggle() { return button(`Subtasks of ${taskName}`); },
+    get addSubtask() { return button(`Add subtask to ${taskName}`); },
+    get remove() { return button(`Delete ${taskName}`); },
+  };
 }
 
 describe('TaskList', () => {
@@ -57,9 +61,11 @@ describe('TaskList', () => {
 
       expect(screen.queryByText('자식')).not.toBeInTheDocument();
       expect(within(rowOf('부모').row).getByText('1')).toBeInTheDocument();
+      expect(rowOf('부모').toggle).toHaveAttribute('aria-expanded', 'false');
 
       await user.click(rowOf('부모').toggle);
 
+      expect(rowOf('부모').toggle).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByText('자식')).toBeInTheDocument();
       expect(screen.getByText('100%')).toBeInTheDocument();
     });
