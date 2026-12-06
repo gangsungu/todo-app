@@ -19,6 +19,10 @@ todo-api/.env
 # K6 로드 테스트 토큰 (로컬 생성 파일)
 k6/tokens.json
 
+# Playwright E2E 실행 결과
+e2e/test-results/
+e2e/playwright-report/
+
 # Terraform
 terraform/.terraform/
 terraform/terraform.tfvars
