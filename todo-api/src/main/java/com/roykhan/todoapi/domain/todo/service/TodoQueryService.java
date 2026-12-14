@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
@@ -128,7 +129,7 @@ public class TodoQueryService {
 
         List<String> allTempIds = items.stream()
             .flatMap(item -> java.util.stream.Stream.of(item.clientTempId(), item.parentClientTempId()))
-            .filter(id -> id != null)
+            .filter(Objects::nonNull)
             .distinct()
             .toList();
         Map<String, Todo> existing = todoRepository
@@ -175,16 +176,20 @@ public class TodoQueryService {
             throw new IllegalArgumentException("Todo not found: " + id);
         }
 
+        TodoStatus previousStatus = todo.getStatus();
         todo.update(
             request.title(), request.status(), request.progress(),
             request.startDate(), request.endDate(),
             request.color()
         );
 
-        if (request.status() == TodoStatus.COMPLETED) {
-            cascadeStatus(id, true);
-        } else if (request.status() == TodoStatus.TODO) {
-            cascadeStatus(id, false);
+        // 클라이언트는 제목 · 날짜만 고쳐도 현재 상태를 함께 보내므로, 실제로 바뀐 경우에만 자손에 전파한다
+        if (request.status() != previousStatus) {
+            if (request.status() == TodoStatus.COMPLETED) {
+                cascadeStatus(id, true);
+            } else if (request.status() == TodoStatus.TODO) {
+                cascadeStatus(id, false);
+            }
         }
 
         return TodoResponse.from(todo);
