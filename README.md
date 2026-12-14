@@ -84,6 +84,14 @@ cd todo-api
 ./gradlew bootRun
 ```
 
+테이블은 실행할 때 Flyway가 만듭니다(`todo-api/src/main/resources/db/migration`).
+
+> `Found non-empty schema(s) ... but no schema history table` 오류가 나면, Flyway가 적용되기 전에 만들어진 DB입니다. 오류 메시지가 안내하는 `baselineOnMigrate`는 켜지 마세요. 빠진 제약이 채워지지 않고 V2에서 실패합니다.
+> 로컬 데이터를 지워도 된다면 볼륨을 삭제하고 1번부터 다시 실행합니다.
+> ```bash
+> docker compose -f docker/docker-compose.yml down -v   # 로컬 DB 데이터가 모두 삭제됩니다
+> ```
+
 ### 3. 프론트엔드 실행
 ```bash
 cd todo-web

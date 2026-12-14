@@ -39,8 +39,8 @@ dependencies {
     // MySQL
     runtimeOnly 'com.mysql:mysql-connector-j'
 
-    // Flyway
-    implementation 'org.flywaydb:flyway-core'
+    // Flyway (Spring Boot 4부터 자동 설정이 별도 모듈이라, flyway-core만으로는 마이그레이션이 실행되지 않는다)
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.flywaydb:flyway-mysql'
 
     // Lombok
