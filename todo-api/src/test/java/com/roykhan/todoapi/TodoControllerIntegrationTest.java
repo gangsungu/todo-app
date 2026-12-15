@@ -257,7 +257,7 @@ class TodoControllerIntegrationTest {
         todoRepository.flush();
         assertThat(todoRepository.findById(child.getId()).get().getStatus()).isEqualTo(TodoStatus.COMPLETED);
 
-        // 다시 TODO 로 되돌리면 자식도 풀려야 한다
+        // 부모를 다시 열면 자식도 풀려야 한다
         patchStatus(parent.getId(), "TODO").andExpect(status().isOk());
         todoRepository.flush();
 
@@ -284,6 +284,38 @@ class TodoControllerIntegrationTest {
         assertThat(refreshedChild.isCompleted()).isTrue();
         assertThat(refreshedGrandChild.getStatus()).isEqualTo(TodoStatus.COMPLETED);
         assertThat(refreshedGrandChild.isCompleted()).isTrue();
+    }
+
+    @Test
+    void TODO_부모의_제목만_수정하면_완료된_자식은_그대로() throws Exception {
+        Todo parent = savedTodo("부모", null);
+        Todo doneChild = savedTodo("완료한 자식", parent);
+        patchStatus(doneChild.getId(), "COMPLETED").andExpect(status().isOk());
+
+        // 프론트는 제목 · 날짜만 고쳐도 현재 상태를 함께 보낸다
+        patchStatus(parent.getId(), "TODO").andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        Todo refreshedChild = todoRepository.findById(doneChild.getId()).get();
+        assertThat(refreshedChild.getStatus()).isEqualTo(TodoStatus.COMPLETED);
+        assertThat(refreshedChild.isCompleted()).isTrue();
+    }
+
+    @Test
+    void COMPLETED_부모의_제목만_수정하면_다시_연_자식은_그대로() throws Exception {
+        Todo parent = savedTodo("부모", null);
+        Todo reopenedChild = savedTodo("다시 연 자식", parent);
+        patchStatus(parent.getId(), "COMPLETED").andExpect(status().isOk());
+        patchStatus(reopenedChild.getId(), "TODO").andExpect(status().isOk());
+
+        patchStatus(parent.getId(), "COMPLETED").andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        Todo refreshedChild = todoRepository.findById(reopenedChild.getId()).get();
+        assertThat(refreshedChild.getStatus()).isEqualTo(TodoStatus.TODO);
+        assertThat(refreshedChild.isCompleted()).isFalse();
     }
 
     // ── DELETE /api/todos/{id} ────────────────────────────────────────────────
