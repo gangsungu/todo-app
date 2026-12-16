@@ -175,9 +175,8 @@ describe('useMigration', () => {
     expect(result.current.isMigrating).toBe(false);
   });
 
-  // 알려진 버그: toISOString()은 UTC 기준이라 KST 자정(로컬)이 전날 15:00Z로 바뀌어 하루 앞당겨 전송된다.
-  // 수정되면 이 테스트가 실패하므로 it.fails를 it으로 바꾼다.
-  it.fails('UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
+  // KST 자정(로컬)은 UTC로 전날 15:00이므로, UTC로 자르면 하루 앞당겨진다.
+  it('UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
     bulkCreateMock.mockResolvedValue([]);
     saveGuestTasks([
       makeTask({
