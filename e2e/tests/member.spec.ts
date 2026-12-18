@@ -131,16 +131,6 @@ test.describe('로그인 사용자', () => {
     const todos = await fetchMemberTodos(request);
     expect(todos).toHaveLength(1);
     const saved = { start: todos[0].startDate, end: todos[0].endDate };
-
-    // 알려진 버그: toISOString()의 UTC 변환 때문에 KST에서 날짜가 하루 앞당겨 저장된다.
-    // todo-web 단위 테스트(use-todos.test.ts)에도 it.fails로 기록되어 있다.
-    // 먼저 지금의 버그 상태(정확히 하루씩 앞당겨짐)인지 일반 단언으로 확인한다.
-    // null 등 다른 값이면 여기서 일반 실패로 보고되고, 버그를 고치면 여기서 실패해 알려 준다.
-    expect(saved, '알려진 버그 상태와 다르다. 고쳐졌다면 이 단언과 test.fail을 지운다').toEqual({
-      start: '2026-12-09',
-      end: '2026-12-11',
-    });
-    test.fail(true, '알려진 버그: KST에서 날짜가 하루 앞당겨 저장됨');
     expect(saved).toEqual({ start: '2026-12-10', end: '2026-12-12' });
   });
 });

@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
 import type { Task } from '../types';
 import { calculateWeightedProgress } from '../utils/task-progress';
 import { MOBILE_TASK_DEFAULTS } from '../utils/task-defaults';
+import { formatLocalDate, parseLocalDate } from '../utils/local-date';
 import { useTaskTree } from '../hooks/use-task-tree';
 
 interface MobileTaskListProps {
@@ -45,16 +45,16 @@ export function MobileTaskList({
     const defaultEnd = new Date();
     defaultEnd.setDate(defaultEnd.getDate() + MOBILE_TASK_DEFAULTS.defaultDurationDays);
     return {
-      start: format(today, 'yyyy-MM-dd'),
-      end: format(defaultEnd, 'yyyy-MM-dd'),
+      start: formatLocalDate(today),
+      end: formatLocalDate(defaultEnd),
     };
   };
 
   const handleAddTask = (parentId?: string) => {
     if (newTaskName.trim()) {
       const defaults = getDefaultDates();
-      const startDate = new Date((newTaskStartDate || defaults.start) + 'T00:00:00');
-      const endDate = new Date((newTaskEndDate || defaults.end) + 'T00:00:00');
+      const startDate = parseLocalDate(newTaskStartDate || defaults.start);
+      const endDate = parseLocalDate(newTaskEndDate || defaults.end);
 
       onAddTask({
         name: newTaskName,
@@ -189,16 +189,16 @@ export function MobileTaskList({
     <div className="flex items-center gap-2 text-sm text-gray-600">
     <input
       type="date"
-      value={format(task.startDate, 'yyyy-MM-dd')}
-      onChange={(e) => { e.stopPropagation(); onUpdateTask(task.id, { startDate: new Date(e.target.value + 'T00:00:00') }); }}
+      value={formatLocalDate(task.startDate)}
+      onChange={(e) => { e.stopPropagation(); onUpdateTask(task.id, { startDate: parseLocalDate(e.target.value) }); }}
       onClick={(e) => e.stopPropagation()}
       className="flex-1 text-sm border border-gray-200 rounded px-2 py-1 focus:outline-none focus:border-blue-500 bg-white"
     />
     <span className="text-gray-400">-</span>
     <input
       type="date"
-      value={format(task.endDate, 'yyyy-MM-dd')}
-      onChange={(e) => { e.stopPropagation(); onUpdateTask(task.id, { endDate: new Date(e.target.value + 'T00:00:00') }); }}
+      value={formatLocalDate(task.endDate)}
+      onChange={(e) => { e.stopPropagation(); onUpdateTask(task.id, { endDate: parseLocalDate(e.target.value) }); }}
       onClick={(e) => e.stopPropagation()}
       className="flex-1 text-sm border border-gray-200 rounded px-2 py-1 focus:outline-none focus:border-blue-500 bg-white"
     />

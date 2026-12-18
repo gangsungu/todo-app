@@ -9,6 +9,7 @@ import {
   type TodoApiResponse,
 } from '@/features/todos/todo.api';
 import { DESKTOP_TASK_DEFAULTS } from '../utils/task-defaults';
+import { formatLocalDate, parseLocalDate } from '../utils/local-date';
 import { loadGuestTasks, saveGuestTasks } from './guest-storage';
 import { checkAuth } from '@/features/auth/auth.api';
 
@@ -20,8 +21,8 @@ function toTask(t: TodoApiResponse): Task {
   return {
     id: String(t.id),
     name: t.title,
-    startDate: t.startDate ? new Date(t.startDate) : today,
-    endDate: t.endDate ? new Date(t.endDate) : endDate,
+    startDate: t.startDate ? parseLocalDate(t.startDate) : today,
+    endDate: t.endDate ? parseLocalDate(t.endDate) : endDate,
     progress: t.progress,
     status: toFrontendStatus(t.status),
     color: t.color ?? DESKTOP_TASK_DEFAULTS.color,
@@ -86,8 +87,8 @@ export function useTodos() {
         parentId: newTask.parentId ? Number(newTask.parentId) : null,
         status: toBackendStatus(newTask.status),
         progress: newTask.progress,
-        startDate: newTask.startDate.toISOString().split('T')[0],
-        endDate: newTask.endDate.toISOString().split('T')[0],
+        startDate: formatLocalDate(newTask.startDate),
+        endDate: formatLocalDate(newTask.endDate),
         color: newTask.color,
         weight: newTask.weight ?? null,
       });
@@ -115,8 +116,8 @@ export function useTodos() {
         title: merged.name,
         status: toBackendStatus(merged.status),
         progress: merged.progress,
-        startDate: merged.startDate.toISOString().split('T')[0],
-        endDate: merged.endDate.toISOString().split('T')[0],
+        startDate: formatLocalDate(merged.startDate),
+        endDate: formatLocalDate(merged.endDate),
         color: merged.color,
       });
       if (updates.status === 'completed' || updates.status === 'todo') {

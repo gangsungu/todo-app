@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import type { Task } from '../types';
 import { bulkCreateTodos } from '@/features/todos/todo.api';
 import { loadGuestTasks, clearGuestTasks, setMigrationLock, clearMigrationLock } from './guest-storage';
+import { formatLocalDate } from '../utils/local-date';
 
 const CHUNK_SIZE = 50;
 
@@ -81,8 +82,8 @@ export function useMigration(onComplete: () => void) {
         sortOrder: sortOrderMap.get(task.id) ?? 0,
         status: toBackendStatus(task.status),
         progress: task.progress,
-        startDate: task.startDate.toISOString().split('T')[0],
-        endDate: task.endDate.toISOString().split('T')[0],
+        startDate: formatLocalDate(task.startDate),
+        endDate: formatLocalDate(task.endDate),
         color: task.color,
         weight: task.weight ?? null,
       }));

@@ -78,8 +78,8 @@ describe('useTodos', () => {
         {
           id: '1',
           name: '기획',
-          startDate: new Date('2026-12-01'),
-          endDate: new Date('2026-12-08'),
+          startDate: new Date('2026-12-01T00:00:00'),
+          endDate: new Date('2026-12-08T00:00:00'),
           progress: 40,
           status: 'in-progress',
           color: '#ff0000',
@@ -304,9 +304,8 @@ describe('useTodos', () => {
       expect(result.current.tasks.map(t => t.id)).toEqual(['2']);
     });
 
-    // 알려진 버그: toISOString()은 UTC 기준이라 KST 자정(로컬)이 전날 15:00Z로 바뀌어 하루 앞당겨 전송된다.
-    // 수정되면 아래 두 테스트가 실패하므로 it.fails를 it으로 바꾼다.
-    it.fails('추가 시 UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
+    // KST 자정(로컬)은 UTC로 전날 15:00이므로, UTC로 자르면 하루 앞당겨진다.
+    it('추가 시 UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
       const { result } = await renderAuthenticated([]);
       vi.mocked(createTodo).mockResolvedValue(makeTodoResponse({ id: 1 }));
 
@@ -321,7 +320,7 @@ describe('useTodos', () => {
       );
     });
 
-    it.fails('날짜 수정 시 UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
+    it('날짜 수정 시 UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
       const { result } = await renderAuthenticated([makeTodoResponse({ id: 1 })]);
       vi.mocked(updateTodo).mockResolvedValue(makeTodoResponse({ id: 1 }));
 
