@@ -11,7 +11,7 @@ import {
 import { checkAuth } from '@/features/auth/auth.api';
 import { ApiError } from '@/lib/api';
 import { useTodos } from './use-todos';
-import { loadGuestTasks, saveGuestTasks } from './guest-storage';
+import { isMigrationLocked, loadGuestTasks, saveGuestTasks, setMigrationLock } from './guest-storage';
 import { makeTask, makeTodoResponse } from '@/test/factories';
 import type { Task } from '../types';
 
@@ -108,8 +108,37 @@ describe('useTodos', () => {
       const { result } = await renderGuest(stored);
 
       expect(result.current.isGuest).toBe(true);
+      expect(result.current.userEmail).toBeNull();
       expect(result.current.tasks).toEqual(stored);
       expect(fetchTodos).not.toHaveBeenCalled();
+    });
+
+    it('로그인 사용자의 이메일을 내보내고, 다시 불러올 때 로그인이 풀려 있으면 지운다', async () => {
+      // 다른 탭에서 로그아웃한 뒤 이 탭이 목록을 다시 읽는 경우다. 이전 계정으로 가져오기를 하면 안 된다.
+      const { result } = await renderAuthenticated([]);
+      expect(result.current.userEmail).toBe('user@example.com');
+
+      vi.mocked(checkAuth).mockResolvedValue({ authenticated: false });
+      act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.isGuest).toBe(true));
+
+      expect(result.current.userEmail).toBeNull();
+    });
+
+    it('게스트로 읽은 뒤 다시 불러올 때 로그인돼 있으면 게스트 모드를 끄고, 이후 편집은 서버로 보낸다', async () => {
+      // 다른 탭에서 로그아웃했다가 다시 로그인하는 사이 목록을 다시 읽은 경우다. 서버 할일을 게스트 저장소에 쓰면 안 된다.
+      const { result } = await renderGuest();
+      vi.mocked(checkAuth).mockResolvedValue({ authenticated: true, email: 'user@example.com' });
+      vi.mocked(fetchTodos).mockResolvedValue([makeTodoResponse({ id: 1, title: '서버 할일' })]);
+      act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.isGuest).toBe(false));
+      expect(result.current.userEmail).toBe('user@example.com');
+
+      vi.mocked(createTodo).mockResolvedValue(makeTodoResponse({ id: 2, title: '새 할일' }));
+      await act(() => result.current.handleAddTask(newTask({ name: '새 할일' })));
+
+      expect(createTodo).toHaveBeenCalledOnce();
+      expect(loadGuestTasks()).toEqual([]);
     });
 
     it('불러오기에 실패하면 error에 메시지를 담는다', async () => {
@@ -150,6 +179,16 @@ describe('useTodos', () => {
       expect(updateTodo).not.toHaveBeenCalled();
       expect(updateWeights).not.toHaveBeenCalled();
       expect(deleteTodo).not.toHaveBeenCalled();
+    });
+
+    it('마지막 할일을 삭제하면 끝나지 않은 가져오기 잠금도 푼다', async () => {
+      // 실패한 가져오기의 잠금이 남으면, 나중에 만든 게스트 할일까지 다음 로그인 때 묻지 않고 보낸다.
+      const { result } = await renderGuest([makeTask({ id: 'a' })]);
+      setMigrationLock('user@example.com', ['a']);
+
+      await act(() => result.current.handleDeleteTask('a'));
+
+      expect(isMigrationLocked()).toBe(false);
     });
   });
 
