@@ -41,6 +41,13 @@ export function clearGuestTasks(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+// 저장소를 다시 읽어 주어진 id만 지운다. 그 사이 다른 탭이 추가한 태스크는 남는다.
+export function removeGuestTasks(ids: ReadonlySet<string>): void {
+  const remaining = loadGuestTasks().filter(t => !ids.has(t.id));
+  if (remaining.length === 0) clearGuestTasks();
+  else saveGuestTasks(remaining);
+}
+
 const MIGRATION_LOCK_KEY = 'guest_migration_lock';
 
 export function setMigrationLock(): void {

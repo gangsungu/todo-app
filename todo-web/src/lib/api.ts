@@ -15,15 +15,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
+      ...init?.headers,
     },
   });
 
   if (!res.ok) {
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return undefined as T;
-    }
+    // 페이지 이동은 바로 일어나지 않아 호출부가 계속 실행되므로, 성공으로 오인하지 않게 예외도 던진다.
+    if (res.status === 401) window.location.href = '/login';
     const text = await res.text().catch(() => '');
     let message = `API ${res.status}`;
     try {
