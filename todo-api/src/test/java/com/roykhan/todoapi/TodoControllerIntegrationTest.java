@@ -639,4 +639,48 @@ class TodoControllerIntegrationTest {
         assertThat(secondId).isEqualTo(firstId);
         assertThat(todoRepository.findAllForTreeByUserId(testUser.getId())).hasSize(1);
     }
+
+    @Test
+    void bulk_생성_앞선_요청에서_만든_부모에_자식을_연결() throws Exception {
+        // 가져오기를 청크로 나누거나 다시 시도하면 부모와 자식이 서로 다른 요청으로 온다.
+        var parentBody = List.of(
+            Map.of(
+                "title", "부모",
+                "clientTempId", "temp-parent",
+                "startDate", "2026-01-01",
+                "endDate", "2026-01-31",
+                "progress", 0
+            )
+        );
+        var first = mockMvc.perform(withAuth(post("/api/todos/bulk"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(parentBody)))
+            .andExpect(status().isOk())
+            .andReturn();
+        Long parentId = objectMapper.readTree(first.getResponse().getContentAsString())
+            .get(0).get("id").asLong();
+        entityManager.flush();
+        entityManager.clear();
+
+        var childBody = List.of(
+            Map.of(
+                "title", "자식",
+                "clientTempId", "temp-child",
+                "parentClientTempId", "temp-parent",
+                "startDate", "2026-01-01",
+                "endDate", "2026-01-31",
+                "progress", 0
+            )
+        );
+        var second = mockMvc.perform(withAuth(post("/api/todos/bulk"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(childBody)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andReturn();
+
+        var child = objectMapper.readTree(second.getResponse().getContentAsString()).get(0);
+        assertThat(child.get("parentId").asLong()).isEqualTo(parentId);
+        assertThat(todoRepository.findAllForTreeByUserId(testUser.getId())).hasSize(2);
+    }
 }
