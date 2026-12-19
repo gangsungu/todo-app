@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { Task } from '../types';
 import { bulkCreateTodos } from '@/features/todos/todo.api';
-import { loadGuestTasks, clearGuestTasks, setMigrationLock, clearMigrationLock } from './guest-storage';
+import { loadGuestTasks, removeGuestTasks, setMigrationLock, clearMigrationLock } from './guest-storage';
 import { formatLocalDate } from '../utils/local-date';
 
 const CHUNK_SIZE = 50;
@@ -27,8 +27,8 @@ function isValidTask(task: Task): boolean {
     typeof task.name === 'string' &&
     task.name.trim().length > 0 &&
     task.name.length <= 200 &&
-    task.startDate instanceof Date && !isNaN(task.startDate.getTime()) &&
-    task.endDate instanceof Date && !isNaN(task.endDate.getTime()) &&
+    task.startDate instanceof Date && !Number.isNaN(task.startDate.getTime()) &&
+    task.endDate instanceof Date && !Number.isNaN(task.endDate.getTime()) &&
     task.startDate <= task.endDate &&
     typeof task.progress === 'number' && task.progress >= 0 && task.progress <= 100 &&
     (task.weight == null || (task.weight >= 0 && task.weight <= 100))
@@ -88,11 +88,13 @@ export function useMigration(onComplete: () => void) {
         weight: task.weight ?? null,
       }));
 
+      // 순서대로 보낸다. 서버는 앞선 청크에서 만든 부모를 parentClientTempId로 찾고, 실패하면 거기서 멈춰야 한다.
       for (const chunk of chunkArray(items, CHUNK_SIZE)) {
         await bulkCreateTodos(chunk);
       }
 
-      clearGuestTasks();
+      // 시작할 때 읽은 태스크만 지운다. 검증에서 걸러 보내지 않은 태스크도 지금처럼 함께 지운다.
+      removeGuestTasks(new Set(guestTasks.map(t => t.id)));
       clearMigrationLock();
       onComplete();
     } finally {

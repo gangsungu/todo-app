@@ -47,12 +47,15 @@ describe('apiFetch', () => {
     await expect(apiFetch('/api/todos/1', { method: 'DELETE' })).resolves.toBeUndefined();
   });
 
-  it('401 응답이면 /login으로 이동하고 예외 대신 undefined를 반환한다', async () => {
+  it('401 응답이면 /login으로 이동하고 ApiError를 던진다', async () => {
     const location = { href: '/' };
     vi.stubGlobal('location', location);
-    stubFetch(new Response('', { status: 401 }));
+    stubFetch(jsonResponse({ message: '인증이 필요합니다.' }, 401));
 
-    await expect(apiFetch('/api/todos')).resolves.toBeUndefined();
+    const error = await apiFetch('/api/todos').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, message: '인증이 필요합니다.' });
     expect(location.href).toBe('/login');
   });
 

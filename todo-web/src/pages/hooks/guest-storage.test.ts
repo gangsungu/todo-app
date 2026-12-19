@@ -5,6 +5,7 @@ import {
   hasGuestTasks,
   isMigrationLocked,
   loadGuestTasks,
+  removeGuestTasks,
   saveGuestTasks,
   setMigrationLock,
 } from './guest-storage';
@@ -59,6 +60,22 @@ describe('guest-storage', () => {
       expect(hasGuestTasks()).toBe(true);
 
       clearGuestTasks();
+
+      expect(hasGuestTasks()).toBe(false);
+    });
+
+    it('removeGuestTasks는 주어진 id의 태스크만 지운다', () => {
+      saveGuestTasks([makeTask({ id: 'a' }), makeTask({ id: 'b' }), makeTask({ id: 'c' })]);
+
+      removeGuestTasks(new Set(['a', 'c']));
+
+      expect(loadGuestTasks().map(t => t.id)).toEqual(['b']);
+    });
+
+    it('removeGuestTasks로 모두 지우면 태스크가 없는 것으로 본다', () => {
+      saveGuestTasks([makeTask({ id: 'a' })]);
+
+      removeGuestTasks(new Set(['a']));
 
       expect(hasGuestTasks()).toBe(false);
     });

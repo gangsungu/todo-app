@@ -175,6 +175,65 @@ describe('useMigration', () => {
     expect(result.current.isMigrating).toBe(false);
   });
 
+  it('전송 중 401이 나면 게스트 데이터를 지우지 않는다', async () => {
+    // 실제 apiFetch를 거쳐, 401에서 로그인 페이지로 이동하는 동안 migrate()가 성공으로 끝나지 않는지 확인한다.
+    const actual = await vi.importActual<typeof import('@/features/todos/todo.api')>('@/features/todos/todo.api');
+    bulkCreateMock.mockImplementation(actual.bulkCreateTodos);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })));
+    const location = { href: '/' };
+    vi.stubGlobal('location', location);
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    const { result, onComplete } = renderMigration();
+
+    await act(async () => {
+      await expect(result.current.migrate()).rejects.toMatchObject({ status: 401 });
+    });
+
+    expect(location.href).toBe('/login');
+    expect(loadGuestTasks().map(t => t.id)).toEqual(['a']);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('전송하는 동안 다른 탭이 추가한 태스크는 지우지 않는다', async () => {
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    bulkCreateMock.mockImplementation(async () => {
+      // 게스트로 남은 다른 탭이 저장소에 태스크를 추가한다.
+      saveGuestTasks([...loadGuestTasks(), makeTask({ id: 'b' })]);
+      return [];
+    });
+    const { result, onComplete } = renderMigration();
+
+    await act(() => result.current.migrate());
+
+    expect(sentItems().map(i => i.clientTempId)).toEqual(['a']);
+    expect(loadGuestTasks().map(t => t.id)).toEqual(['b']);
+    expect(isMigrationLocked()).toBe(false);
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('전송하는 동안 보낸 부모 아래에 추가한 자식은 다음 가져오기에서 그 부모를 가리킨다', async () => {
+    saveGuestTasks([makeTask({ id: 'p' })]);
+    bulkCreateMock
+      .mockImplementationOnce(async () => {
+        // 게스트로 남은 다른 탭이 방금 보낸 부모 아래에 자식을 추가한다.
+        saveGuestTasks([...loadGuestTasks(), makeTask({ id: 'c', parentId: 'p' })]);
+        return [];
+      })
+      .mockResolvedValue([]);
+    const { result } = renderMigration();
+
+    await act(() => result.current.migrate());
+    expect(loadGuestTasks().map(t => t.id)).toEqual(['c']);
+
+    await act(() => result.current.migrate());
+
+    // 부모는 이미 서버에 있으므로 서버가 parentClientTempId로 찾아 연결한다(TodoControllerIntegrationTest 참고).
+    expect(bulkCreateMock.mock.calls[1][0]).toEqual([
+      expect.objectContaining({ clientTempId: 'c', parentClientTempId: 'p' }),
+    ]);
+    expect(hasGuestTasks()).toBe(false);
+  });
+
   // KST 자정(로컬)은 UTC로 전날 15:00이므로, UTC로 자르면 하루 앞당겨진다.
   it('UI에서 고른 로컬 날짜를 그대로 전송한다', async () => {
     bulkCreateMock.mockResolvedValue([]);
