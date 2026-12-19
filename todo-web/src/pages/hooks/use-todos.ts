@@ -53,6 +53,7 @@ export function useTodos() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -60,9 +61,12 @@ export function useTodos() {
       .then((auth) => {
         if (!auth.authenticated) {
           setIsGuest(true);
+          setUserEmail(null);
           setTasks(loadGuestTasks());
           return;
         }
+        setIsGuest(false);
+        setUserEmail(auth.email);
         return fetchTodos().then((data) => setTasks(data.map(toTask)));
       })
       .catch((e) => setError(e.message))
@@ -168,5 +172,5 @@ export function useTodos() {
 
   const clearActionError = useCallback(() => setActionError(null), []);
 
-  return { tasks, loading, error, actionError, clearActionError, isGuest, handleAddTask, handleUpdateTask, handleUpdateWeights, handleDeleteTask, refetch: load };
+  return { tasks, loading, error, actionError, clearActionError, isGuest, userEmail, handleAddTask, handleUpdateTask, handleUpdateWeights, handleDeleteTask, refetch: load };
 }
