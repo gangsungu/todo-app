@@ -1,27 +1,69 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { bulkCreateTodos, type TodoApiResponse } from '@/features/todos/todo.api';
 import { useMigration } from './use-migration';
-import { hasGuestTasks, isMigrationLocked, loadGuestTasks, saveGuestTasks } from './guest-storage';
+import { canResumeMigration, hasGuestTasks, isMigrationLocked, isMigrationLockedBy, loadGuestTasks, saveGuestTasks, setMigrationLock } from './guest-storage';
 import { makeTask } from '@/test/factories';
 
 vi.mock('@/features/todos/todo.api', () => ({ bulkCreateTodos: vi.fn() }));
 
 const bulkCreateMock = vi.mocked(bulkCreateTodos);
 
-function renderMigration() {
+const EMAIL = 'a@example.com';
+
+function renderMigration(email: string | null = EMAIL) {
   const onComplete = vi.fn();
-  const hook = renderHook(() => useMigration(onComplete));
+  const hook = renderHook(() => useMigration(onComplete, email));
   return { ...hook, onComplete };
 }
+
+// 브라우저의 Web Locks처럼 같은 이름의 요청을 하나씩 차례로 실행한다(jsdom에는 없다).
+function stubWebLocks() {
+  let queue: Promise<void> = Promise.resolve();
+  const request = vi.fn((_name: string, callback: () => Promise<void>) => {
+    const run = queue.then(() => callback());
+    queue = run.catch(() => {});
+    return run;
+  });
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+  return request;
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'locks');
+});
 
 function sentItems() {
   return bulkCreateMock.mock.calls.flatMap(([items]) => items);
 }
 
 describe('useMigration', () => {
-  it('게스트 태스크가 없으면 아무것도 하지 않는다', async () => {
+  it('게스트 태스크가 없으면 보내지 않고 완료로 처리한다', async () => {
+    // 다른 탭이 먼저 가져오기를 끝낸 경우다. 배너를 닫고 목록을 다시 읽어야 한다.
     const { result, onComplete } = renderMigration();
+
+    await act(() => result.current.migrate());
+
+    expect(bulkCreateMock).not.toHaveBeenCalled();
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(isMigrationLocked()).toBe(false);
+  });
+
+  it('보낼 태스크가 없으면 앞선 실패가 남긴 잠금도 푼다', async () => {
+    // 실패한 뒤 다른 게스트 탭에서 남은 할일을 모두 지우고 다시 시도한 경우다.
+    setMigrationLock(EMAIL, ['a']);
+    const { result, onComplete } = renderMigration();
+
+    await act(() => result.current.migrate());
+
+    expect(bulkCreateMock).not.toHaveBeenCalled();
+    expect(isMigrationLocked()).toBe(false);
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('로그인한 계정을 모르면 아무것도 하지 않는다', async () => {
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    const { result, onComplete } = renderMigration(null);
 
     await act(() => result.current.migrate());
 
@@ -148,7 +190,7 @@ describe('useMigration', () => {
     act(() => { pending = result.current.migrate(); });
 
     expect(result.current.isMigrating).toBe(true);
-    expect(isMigrationLocked()).toBe(true);
+    expect(isMigrationLockedBy(EMAIL)).toBe(true);
 
     await act(async () => {
       resolve([]);
@@ -157,22 +199,55 @@ describe('useMigration', () => {
     expect(result.current.isMigrating).toBe(false);
   });
 
-  it('실패하면 게스트 데이터와 잠금을 유지해 다음 로그인 때 재시도할 수 있게 한다', async () => {
+  it('실패하면 오류를 알리고, 게스트 데이터와 이 계정의 잠금을 유지해 다시 시도할 수 있게 한다', async () => {
     bulkCreateMock.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('network'));
     const guestTasks = Array.from({ length: 60 }, (_, i) => makeTask({ id: `t${i}` }));
     saveGuestTasks(guestTasks);
     const { result, onComplete } = renderMigration();
 
-    await act(async () => {
-      await expect(result.current.migrate()).rejects.toThrow('network');
-    });
+    await act(() => result.current.migrate());
 
     // 첫 청크는 이미 서버에 저장됐지만, 재시도 시 서버가 clientTempId로 중복을 걸러낸다.
     expect(bulkCreateMock).toHaveBeenCalledTimes(2);
     expect(loadGuestTasks()).toHaveLength(60);
-    expect(isMigrationLocked()).toBe(true);
+    expect(isMigrationLockedBy(EMAIL)).toBe(true);
+    // 보내려던 60개가 모두 잠금에 기록돼, 이미 보낸 첫 청크까지 포함해 묻지 않고 이어 갈 수 있다.
+    expect(canResumeMigration(EMAIL)).toBe(true);
+    saveGuestTasks([...loadGuestTasks(), makeTask({ id: 'added' })]);
+    expect(canResumeMigration(EMAIL)).toBe(false);
+    expect(result.current.error).toBe('서버에 연결하지 못했습니다.');
     expect(onComplete).not.toHaveBeenCalled();
     expect(result.current.isMigrating).toBe(false);
+  });
+
+  it('실패한 뒤 다시 시도해 성공하면 오류를 지우고 완료한다', async () => {
+    bulkCreateMock.mockRejectedValueOnce(new Error('network')).mockResolvedValue([]);
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    const { result, onComplete } = renderMigration();
+
+    await act(() => result.current.migrate());
+    expect(result.current.error).not.toBeNull();
+
+    await act(() => result.current.migrate());
+
+    expect(sentItems().map(i => i.clientTempId)).toEqual(['a', 'a']);
+    expect(result.current.error).toBeNull();
+    expect(hasGuestTasks()).toBe(false);
+    expect(isMigrationLocked()).toBe(false);
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('다른 계정이 남은 데이터를 가져오다 실패하면 잠금은 그 계정의 것이 된다', async () => {
+    // A의 가져오기가 실패한 뒤 B가 로그인해 배너에서 직접 가져오기를 누른 경우다.
+    setMigrationLock('previous@example.com', ['a']);
+    bulkCreateMock.mockRejectedValue(new Error('network'));
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    const { result } = renderMigration();
+
+    await act(() => result.current.migrate());
+
+    expect(isMigrationLockedBy(EMAIL)).toBe(true);
+    expect(isMigrationLockedBy('previous@example.com')).toBe(false);
   });
 
   it('전송 중 401이 나면 게스트 데이터를 지우지 않는다', async () => {
@@ -185,13 +260,70 @@ describe('useMigration', () => {
     saveGuestTasks([makeTask({ id: 'a' })]);
     const { result, onComplete } = renderMigration();
 
-    await act(async () => {
-      await expect(result.current.migrate()).rejects.toMatchObject({ status: 401 });
-    });
+    await act(() => result.current.migrate());
 
     expect(location.href).toBe('/login');
     expect(loadGuestTasks().map(t => t.id)).toEqual(['a']);
+    expect(result.current.error).toBe('API 401');
+    // 같은 계정으로 다시 로그인하면 이어서 가져온다.
+    expect(isMigrationLockedBy(EMAIL)).toBe(true);
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('여러 탭이 동시에 가져오면 한 탭씩 실행해 같은 할일을 두 번 보내지 않는다', async () => {
+    const request = stubWebLocks();
+    bulkCreateMock.mockResolvedValue([]);
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    const tab1 = renderMigration();
+    const tab2 = renderMigration();
+
+    await act(() => Promise.all([tab1.result.current.migrate(), tab2.result.current.migrate()]));
+
+    expect(request).toHaveBeenCalledTimes(2);
+    // 이름이 다르면 실제 브라우저에서는 서로 기다리지 않는다.
+    expect(request.mock.calls[0][0]).toBe(request.mock.calls[1][0]);
+    expect(sentItems().map(i => i.clientTempId)).toEqual(['a']);
+    // 나중에 실행된 탭은 보낼 것이 없지만 완료로 처리해 배너를 닫는다.
+    expect(tab1.onComplete).toHaveBeenCalledOnce();
+    expect(tab2.onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('자동 재개를 기다리는 동안 다른 탭이 끝내고 새 태스크가 생기면, 묻지 않고 보내지 않는다', async () => {
+    // 회원 탭 두 개가 함께 자동 재개하는 동안 게스트로 남은 탭이 태스크를 추가한 경우다.
+    stubWebLocks();
+    saveGuestTasks([makeTask({ id: 'a' })]);
+    setMigrationLock(EMAIL, ['a']);
+    bulkCreateMock.mockImplementation(async () => {
+      saveGuestTasks([...loadGuestTasks(), makeTask({ id: 'added' })]);
+      return [];
+    });
+    const tab1 = renderMigration();
+    const tab2 = renderMigration();
+
+    await act(() => Promise.all([tab1.result.current.migrate('resume'), tab2.result.current.migrate('resume')]));
+
+    expect(sentItems().map(i => i.clientTempId)).toEqual(['a']);
+    expect(loadGuestTasks().map(t => t.id)).toEqual(['added']);
+    // 보내지 않은 탭도 완료로 처리해, 남은 태스크는 배너로 묻게 한다.
+    expect(tab1.onComplete).toHaveBeenCalledOnce();
+    expect(tab2.onComplete).toHaveBeenCalledOnce();
+    expect(tab2.result.current.error).toBeNull();
+  });
+
+  it('자동 재개는 잠금에 기록하지 않은 태스크가 있으면 보내지 않고 잠금도 그대로 둔다', async () => {
+    saveGuestTasks([makeTask({ id: 'a' }), makeTask({ id: 'added' })]);
+    setMigrationLock(EMAIL, ['a']);
+    const { result, onComplete } = renderMigration();
+
+    await act(() => result.current.migrate('resume'));
+
+    expect(bulkCreateMock).not.toHaveBeenCalled();
+    expect(onComplete).toHaveBeenCalledOnce();
+    // 잠금의 계정뿐 아니라 기록한 태스크도 그대로여야, 다음에도 추가된 태스크를 묻는다.
+    expect(isMigrationLockedBy(EMAIL)).toBe(true);
+    expect(canResumeMigration(EMAIL)).toBe(false);
+    saveGuestTasks(loadGuestTasks().filter(t => t.id !== 'added'));
+    expect(canResumeMigration(EMAIL)).toBe(true);
   });
 
   it('전송하는 동안 다른 탭이 추가한 태스크는 지우지 않는다', async () => {

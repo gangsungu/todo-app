@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { TaskList } from './components/task-list';
 import { GanttChart } from './components/gantt-chart';
 import { MobileTaskList } from './components/mobile-task-list';
@@ -6,28 +6,13 @@ import { MobileGanttChart } from './components/mobile-gantt-chart';
 import { ListTodo, BarChart3 } from 'lucide-react';
 import { useMediaQuery } from './hooks/use-media-query';
 import { useTodos } from './hooks/use-todos';
-import { useMigration } from './hooks/use-migration';
-import { hasGuestTasks, isMigrationLocked } from './hooks/guest-storage';
+import { useMigrationBanner } from './hooks/use-migration-banner';
+import { MigrationBanner } from './components/migration-banner';
 import { logout } from '@/features/auth/auth.api';
 
 export default function App() {
-  const { tasks, loading, error, actionError, clearActionError, isGuest, handleAddTask, handleUpdateTask, handleUpdateWeights, handleDeleteTask, refetch } = useTodos();
-  const [showMigrationBanner, setShowMigrationBanner] = useState(false);
-  const onMigrationComplete = useCallback(() => {
-    setShowMigrationBanner(false);
-    refetch();
-  }, [refetch]);
-  const { migrate, isMigrating } = useMigration(onMigrationComplete);
-
-  useEffect(() => {
-    if (!loading && !isGuest && hasGuestTasks()) {
-      if (isMigrationLocked()) {
-        migrate();
-      } else {
-        setShowMigrationBanner(true);
-      }
-    }
-  }, [loading, isGuest, migrate]);
+  const { tasks, loading, error, actionError, clearActionError, isGuest, userEmail, handleAddTask, handleUpdateTask, handleUpdateWeights, handleDeleteTask, refetch } = useTodos();
+  const migration = useMigrationBanner({ loading, isGuest, userEmail, refetch });
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'gantt'>(
     () => (localStorage.getItem('viewMode') as 'list' | 'gantt') ?? 'gantt'
@@ -70,26 +55,7 @@ export default function App() {
             </button>
           )}
         </header>
-        {showMigrationBanner && (
-          <div className="bg-indigo-50 border-b border-indigo-100 px-4 py-2.5 flex items-center justify-between gap-3">
-            <p className="text-xs text-indigo-700">이전에 작성한 작업을 가져올까요?</p>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                onClick={() => setShowMigrationBanner(false)}
-                className="text-xs text-gray-500 hover:text-gray-700"
-              >
-                건너뛰기
-              </button>
-              <button
-                onClick={migrate}
-                disabled={isMigrating}
-                className="text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-3 py-1 rounded-md transition-colors"
-              >
-                {isMigrating ? '가져오는 중...' : '가져오기'}
-              </button>
-            </div>
-          </div>
-        )}
+        {migration.visible && <MigrationBanner variant="mobile" {...migration.banner} />}
         {actionError && (
           <div className="bg-red-50 border-b border-red-200 px-4 py-2.5 flex items-center justify-between gap-3">
             <p className="text-xs text-red-700">{actionError}</p>
@@ -184,26 +150,7 @@ export default function App() {
         </div>
       </header>
 
-      {showMigrationBanner && (
-        <div className="bg-indigo-50 border-b border-indigo-100 px-6 py-2.5 flex items-center justify-between">
-          <p className="text-sm text-indigo-700">이전에 작성한 작업을 현재 계정으로 가져올까요?</p>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowMigrationBanner(false)}
-              className="text-sm text-gray-500 hover:text-gray-700"
-            >
-              건너뛰기
-            </button>
-            <button
-              onClick={migrate}
-              disabled={isMigrating}
-              className="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-4 py-1.5 rounded-md transition-colors"
-            >
-              {isMigrating ? '가져오는 중...' : '가져오기'}
-            </button>
-          </div>
-        </div>
-      )}
+      {migration.visible && <MigrationBanner variant="desktop" {...migration.banner} />}
       {actionError && (
         <div className="bg-red-50 border-b border-red-200 px-6 py-2.5 flex items-center justify-between">
           <p className="text-sm text-red-700">{actionError}</p>
