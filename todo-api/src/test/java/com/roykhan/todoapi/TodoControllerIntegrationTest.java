@@ -379,6 +379,111 @@ class TodoControllerIntegrationTest {
     }
 
     @Test
+    void 상태_변경은_다른_유저의_자손에_전파되지_않음() throws Exception {
+        User other = userRepository.save(User.create("other@example.com", "Other", null, "google"));
+        Todo parent = savedTodo("내 부모", null);
+        Todo myChild = savedTodo("내 자식", parent);
+        Todo otherChild = savedTodoFor(other, "타인 자식", parent);
+        Todo otherGrandChild = savedTodoFor(other, "타인 손자", myChild);
+        Todo ownerlessChild = savedTodoFor(null, "소유자 없는 자식", parent);
+
+        patchStatus(parent.getId(), "COMPLETED").andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(todoRepository.findById(myChild.getId()).get().getStatus()).isEqualTo(TodoStatus.COMPLETED);
+        for (Todo notMine : List.of(otherChild, otherGrandChild, ownerlessChild)) {
+            Todo refreshed = todoRepository.findById(notMine.getId()).get();
+            assertThat(refreshed.getStatus()).isEqualTo(TodoStatus.TODO);
+            assertThat(refreshed.isCompleted()).isFalse();
+        }
+    }
+
+    @Test
+    void 완료를_되돌려도_다른_유저의_완료된_자식은_그대로() throws Exception {
+        User other = userRepository.save(User.create("other@example.com", "Other", null, "google"));
+        Todo parent = savedTodo("내 부모", null);
+        Todo myChild = savedTodo("내 자식", parent);
+        Todo otherChild = savedTodoFor(other, "타인 자식", parent);
+        otherChild.markCompleted();
+
+        patchStatus(parent.getId(), "COMPLETED").andExpect(status().isOk());
+        patchStatus(parent.getId(), "TODO").andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(todoRepository.findById(myChild.getId()).get().getStatus()).isEqualTo(TodoStatus.TODO);
+        assertThat(todoRepository.findById(otherChild.getId()).get().getStatus()).isEqualTo(TodoStatus.COMPLETED);
+    }
+
+    @Test
+    void 하위에_다른_유저의_할일이_있으면_삭제_400_정리하면_삭제_성공() throws Exception {
+        User other = userRepository.save(User.create("other@example.com", "Other", null, "google"));
+        Long parentId = savedTodo("내 부모", null).getId();
+        Long childId = savedTodo("내 자식", todoRepository.getReferenceById(parentId)).getId();
+        Long otherGrandChildId = savedTodoFor(other, "타인 손자", todoRepository.getReferenceById(childId)).getId();
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(withAuth(delete("/api/todos/" + parentId)))
+            .andExpect(status().isBadRequest());
+        entityManager.flush();
+        entityManager.clear();
+
+        // 거부하면 내 할일도 일부만 지워지지 않고 모두 남는다
+        assertThat(todoRepository.findAllById(List.of(parentId, childId, otherGrandChildId))).hasSize(3);
+
+        // 소유자가 자기 할일을 지우면 부모도 지울 수 있다
+        String otherToken = jwtProvider.createAccessToken(other.getEmail());
+        mockMvc.perform(delete("/api/todos/" + otherGrandChildId).cookie(new Cookie("access_token", otherToken)))
+            .andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+        mockMvc.perform(withAuth(delete("/api/todos/" + parentId)))
+            .andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(todoRepository.findAllById(List.of(parentId, childId, otherGrandChildId))).isEmpty();
+    }
+
+    @Test
+    void 하위에_소유자_없는_할일이_있으면_삭제_400() throws Exception {
+        Long parentId = savedTodo("내 부모", null).getId();
+        Long ownerlessId = savedTodoFor(null, "소유자 없는 자식", todoRepository.getReferenceById(parentId)).getId();
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(withAuth(delete("/api/todos/" + parentId)))
+            .andExpect(status().isBadRequest());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(todoRepository.findAllById(List.of(parentId, ownerlessId))).hasSize(2);
+    }
+
+    @Test
+    void 가중치_다른_유저의_id_포함시_400() throws Exception {
+        User other = userRepository.save(User.create("other@example.com", "Other", null, "google"));
+        Todo mine = savedTodo("내 항목", null);
+        Todo others = savedTodoFor(other, "타인 항목", null);
+
+        var body = List.of(
+            Map.of("id", mine.getId(), "weight", 50),
+            Map.of("id", others.getId(), "weight", 50)
+        );
+
+        mockMvc.perform(withAuth(patch("/api/todos/weights"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)))
+            .andExpect(status().isBadRequest());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(todoRepository.findById(mine.getId()).get().getWeight()).isNull();
+        assertThat(todoRepository.findById(others.getId()).get().getWeight()).isNull();
+    }
+
+    @Test
     void 다른_유저의_할일을_부모로_지정하면_400() throws Exception {
         User other = userRepository.save(User.create("other@example.com", "Other", null, "google"));
         Todo otherTodo = savedTodoFor(other, "타인 부모", null);

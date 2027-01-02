@@ -35,8 +35,20 @@ public interface TodoRepository extends JpaRepository<Todo, Long> {
             SELECT id FROM todos WHERE id = ?1
             UNION ALL
             SELECT t.id FROM todos t INNER JOIN subtree s ON t.parent_id = s.id
+            WHERE t.user_id = ?2
         )
         SELECT id FROM subtree WHERE id != ?1
         """, nativeQuery = true)
-    List<Long> findDescendantIds(Long rootId);
+    List<Long> findDescendantIds(Long rootId, Long userId);
+
+    // 소유자가 없는(user_id NULL) 행도 본인 것이 아니므로 센다
+    @Query(value = """
+        WITH RECURSIVE subtree AS (
+            SELECT id, user_id FROM todos WHERE id = ?1
+            UNION ALL
+            SELECT t.id, t.user_id FROM todos t INNER JOIN subtree s ON t.parent_id = s.id
+        )
+        SELECT COUNT(*) FROM subtree WHERE user_id <> ?2 OR user_id IS NULL
+        """, nativeQuery = true)
+    long countNotOwnedInSubtree(Long rootId, Long userId);
 }
