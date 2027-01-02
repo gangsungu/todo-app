@@ -77,8 +77,8 @@ public class TodoQueryService {
         return roots;
     }
 
-    private void cascadeStatus(Long rootId, boolean completed) {
-        List<Long> ids = todoRepository.findDescendantIds(rootId);
+    private void cascadeStatus(Long rootId, Long userId, boolean completed) {
+        List<Long> ids = todoRepository.findDescendantIds(rootId, userId);
         if (ids.isEmpty()) return;
         List<Todo> descendants = todoRepository.findAllById(ids);
         if (completed) {
@@ -94,6 +94,10 @@ public class TodoQueryService {
             .orElseThrow(() -> new IllegalArgumentException("Todo not found: " + id));
         if (!todo.getUser().getId().equals(user.getId())) {
             throw new IllegalArgumentException("Todo not found: " + id);
+        }
+        // 자손은 JPA cascade와 FK가 소유자와 무관하게 지우므로, 지우기 전에 서브트리 전체를 확인한다
+        if (todoRepository.countNotOwnedInSubtree(id, user.getId()) > 0) {
+            throw new IllegalArgumentException("하위에 삭제할 수 없는 할일이 있습니다.");
         }
         todoRepository.deleteById(id);
     }
@@ -186,9 +190,9 @@ public class TodoQueryService {
         // 클라이언트는 제목 · 날짜만 고쳐도 현재 상태를 함께 보내므로, 실제로 바뀐 경우에만 자손에 전파한다
         if (request.status() != previousStatus) {
             if (request.status() == TodoStatus.COMPLETED) {
-                cascadeStatus(id, true);
+                cascadeStatus(id, user.getId(), true);
             } else if (request.status() == TodoStatus.TODO) {
-                cascadeStatus(id, false);
+                cascadeStatus(id, user.getId(), false);
             }
         }
 
